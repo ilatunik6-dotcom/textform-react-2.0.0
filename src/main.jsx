@@ -1,7 +1,28 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { version } from "../package.json";
 import "./style.css";
+
+function Help() {
+  const dialog = useRef(null);
+  return <>
+    <button type="button" className="sidebar-bottom help-button"
+      onClick={() => dialog.current.showModal()} aria-haspopup="dialog">
+      <span className="help-icon" aria-hidden="true">?</span>
+      <b>Нужна помощь?</b>
+    </button>
+    <dialog ref={dialog} className="help-dialog" aria-labelledby="help-title">
+      <h2 id="help-title">Как пользоваться ТекстФорм</h2>
+      <ol>
+        <li>Загрузите файл TXT или DOCX. Выделите текст и нажмите Enter, чтобы добавить фрагмент.</li>
+        <li>Выделите остальные фрагменты с тем же значением. Нажмите Enter без выделения, введите имя переменной и снова нажмите Enter.</li>
+        <li>Нажмите Enter в редакторе, введите название шаблона и подтвердите сохранение клавишей Enter.</li>
+        <li>Откройте шаблон в библиотеке, заполните поля, выберите формат и нажмите Enter в поле документа, чтобы скачать результат.</li>
+      </ol>
+      <form method="dialog"><button className="btn btn-primary" autoFocus>Закрыть</button></form>
+    </dialog>
+  </>;
+}
 
 function App() {
   useEffect(() => { import("./editor.jsx"); }, []);
@@ -13,7 +34,7 @@ function App() {
       <div className="nav-label">РАБОЧЕЕ ПРОСТРАНСТВО</div>
       <button className="nav-item active" data-view="create"><span>＋</span> Создать шаблон</button>
       <button className="nav-item" data-view="library"><span>▤</span> Мои шаблоны <span className="nav-count" id="navCount">0</span></button>
-      <div className="sidebar-bottom"><div className="help-icon">?</div><div><b>Нужна помощь?</b><small>Выделите фрагмент текста,<br />чтобы создать переменную.</small></div></div>
+      <Help />
     </aside>
 
     <main className="main">

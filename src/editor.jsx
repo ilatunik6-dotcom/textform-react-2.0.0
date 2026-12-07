@@ -247,10 +247,34 @@ $("addVariable").onclick = () => {
   $("selectionCard").classList.add("hidden");
   renderVariables();
   updateSaveButton();
+  $("sourceText").focus({preventScroll: true});
   toast("Переменная добавлена.");
 };
-$("variableName").addEventListener("keydown", event => {
-  if (event.key === "Enter") $("addVariable").click();
+document.addEventListener("keydown", event => {
+  if (event.key !== "Enter" || event.repeat || event.isComposing || event.defaultPrevented ||
+      event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || document.querySelector("dialog[open]")) return;
+
+  const target = event.target;
+  let action;
+  if (!$("fillModal").classList.contains("hidden")) {
+    if (target.matches?.(".inline-field")) {
+      event.preventDefault();
+      $("fillForm").requestSubmit();
+    }
+    return;
+  }
+  if ($("createView").classList.contains("hidden")) return;
+  if (target === $("variableName")) {
+    action = $("addVariable");
+  } else if (!target.closest?.("input, textarea, select, button, a, [contenteditable=true]")) {
+    if (selection) action = $("acceptFragment");
+    else if (!$("pendingGroup").classList.contains("hidden")) action = $("nameGroup");
+    else if (!$("saveTemplate").disabled && !$("documentArea").classList.contains("hidden")) action = $("saveTemplate");
+  }
+  if (action) {
+    event.preventDefault();
+    action.click();
+  }
 });
 $("toggleEdit").onclick = () => {
   const editor = $("editText");
@@ -484,8 +508,9 @@ function showMissingFields() {
   fillError.hidden = !missing;
   return missing;
 }
+let downloading = false;
 $("fillForm").onsubmit=async e=>{
-  e.preventDefault();if(!activeTemplateId)return;
+  e.preventDefault();if(!activeTemplateId || downloading)return;
   validateFill = true;
   if (showMissingFields()) return;
   const values = Object.fromEntries(
@@ -493,6 +518,7 @@ $("fillForm").onsubmit=async e=>{
       [field.dataset.variable, field.value])
   );
   const format=$("exportFormat").value;
+  downloading = true;
   try{
     const response=await api(`/api/templates/${activeTemplateId}/generate`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({values,format})});
     const blob=await response.blob(),url=URL.createObjectURL(blob);
@@ -501,6 +527,8 @@ $("fillForm").onsubmit=async e=>{
   }catch(error){
     fillError.textContent = error.message;
     fillError.hidden = false;
+  } finally {
+    downloading = false;
   }
 };
 loadTemplates();
