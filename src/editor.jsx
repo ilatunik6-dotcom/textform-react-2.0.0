@@ -424,8 +424,6 @@ async function openFillModal(id) {
     const fields = new Map();
     const metrics = document.createElement("canvas").getContext("2d");
     metrics.font = "16px Calibri, Arial, sans-serif";
-    const standardSize = 16;
-    const minSize = 13;
     const maxWidth = 642;
     const container = $("fillFields");
     const renderPages = () => renderDocument(container, data.text, data.variables, renderField,
@@ -448,11 +446,9 @@ async function openFillModal(id) {
         const valueWidth = metrics.measureText(input.value).width;
         const horizontalPadding = 8;
         const width = Math.min(maxWidth, Math.max(24, placeholderWidth, Math.ceil(sampleWidth) + horizontalPadding,
-          Math.ceil(valueWidth * minSize / standardSize) + horizontalPadding));
+          Math.ceil(valueWidth) + horizontalPadding));
         const changed = input.style.width !== width + "px";
         input.style.width = width + "px";
-        input.style.fontSize = Math.max(minSize, Math.min(standardSize,
-          standardSize * (width - horizontalPadding) / Math.max(1, valueWidth))) + "px";
         return changed;
       };
       applySize();

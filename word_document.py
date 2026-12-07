@@ -1,8 +1,6 @@
 """Read and update the main Word document while retaining the other package parts."""
 
-from copy import deepcopy
 from io import BytesIO
-from unicodedata import combining, east_asian_width
 from zipfile import ZipFile, BadZipFile
 from lxml import etree
 
@@ -21,13 +19,6 @@ class WordDocument:
                     raise ValueError("Распакованный DOCX превышает 32 МБ.")
                 tree = etree.fromstring(archive.read(PART), etree.XMLParser(
                     resolve_entities=False, no_network=True, load_dtd=False))
-                self.default_size = 22
-                if "word/styles.xml" in archive.namelist():
-                    styles = etree.fromstring(archive.read("word/styles.xml"), etree.XMLParser(
-                        resolve_entities=False, no_network=True, load_dtd=False))
-                    size = styles.find(W + "docDefaults/" + W + "rPrDefault/" + W + "rPr/" + W + "sz")
-                    if size is not None and (size.get(W + "val") or "").isdigit():
-                        self.default_size = int(size.get(W + "val"))
                 types = etree.fromstring(archive.read("[Content_Types].xml"), etree.XMLParser(
                     resolve_entities=False, no_network=True, load_dtd=False))
             if not any(node.get("PartName") == "/" + PART and
@@ -82,72 +73,9 @@ class WordDocument:
                 return [(a, b, node) for a, b, node in spans if a < end and start < b]
         return []
 
-    def estimated_width(self, node, text):
-        properties = node.getparent().find(W + "rPr")
-        size = properties.find(W + "sz") if properties is not None else None
-        half_points = size.get(W + "val") if size is not None else ""
-        em = int(half_points) if half_points and half_points.isdigit() else self.default_size
-        units = 0
-        for char in text:
-            if combining(char):
-                continue
-            if char in " iIl.,:;!|":
-                units += .28
-            elif char in "MW@%ШЩЖ" or east_asian_width(char) in {"W", "F"}:
-                units += .9
-            elif char.isupper() or char.isdecimal():
-                units += .59
-            else:
-                units += .5
-        return round(units * em * 10)
-
-    @staticmethod
-    def insert_fitted_run(node, start, end, value, width, fit_id):
-        run = node.getparent()
-        properties = run.find(W + "rPr")
-        original = node.text or ""
-        fitted = etree.Element(W + "r", attrib=run.attrib)
-        fitted_properties = deepcopy(properties) if properties is not None else etree.Element(W + "rPr")
-        previous_fit = fitted_properties.find(W + "fitText")
-        if previous_fit is not None:
-            fitted_properties.remove(previous_fit)
-        etree.SubElement(fitted_properties, W + "fitText", {
-            W + "val": str(width), W + "id": str(fit_id)
-        })
-        fitted.append(fitted_properties)
-        etree.SubElement(fitted, W + "t", {SPACE: "preserve"}).text = value
-
-        following = list(node.itersiblings())
-        suffix = original[end:]
-        if suffix or following:
-            tail = etree.Element(W + "r", attrib=run.attrib)
-            if properties is not None:
-                tail.append(deepcopy(properties))
-            if suffix:
-                etree.SubElement(tail, W + "t", {SPACE: "preserve"}).text = suffix
-            tail.extend(following)
-            run.addnext(tail)
-        node.text = original[:start]
-        node.set(SPACE, "preserve")
-        run.addnext(fitted)
-
     def export(self, replacements):
-        used_ids = {node.get(W + "id") for node in self.tree.iter(W + "fitText")}
-        fit_id = 1
         for start, end, value in replacements:
             spans = self.spans_for(start, end)
-            width = 0
-            first = spans[0][2]
-            if (all(node.tag == W + "t" for _, _, node in spans)
-                    and first.getparent().tag == W + "r"
-                    and not any(char in value for char in "\t\r\n")):
-                width = sum(self.estimated_width(node, (node.text or "")[max(0, start-left):min(right, end)-left])
-                            for left, right, node in spans)
-            new_width = self.estimated_width(first, value) if width else 0
-            # Keep the estimated horizontal scaling between 80% and 125%.
-            target_width = min(max(width, round(new_width * .8)), round(new_width * 1.25))
-            fit = (0 < width <= 8000 and 0 < target_width <= 8000
-                   and abs(new_width - target_width) > new_width * .10)
             # Work right to left, including when multiple spans belong to the same run.
             for index in range(len(spans) - 1, -1, -1):
                 left, right, node = spans[index]
@@ -162,12 +90,6 @@ class WordDocument:
                         parent.remove(node)
                         continue
                 begin, finish = max(0, start - left), min(right, end) - left
-                if index == 0 and fit:
-                    while str(fit_id) in used_ids:
-                        fit_id += 1
-                    self.insert_fitted_run(node, begin, finish, value, target_width, fit_id)
-                    fit_id += 1
-                    continue
                 original = node.text or ""
                 node.text = original[:begin] + insertion + original[finish:]
                 node.set(SPACE, "preserve")
